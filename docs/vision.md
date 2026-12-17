@@ -1,5 +1,7 @@
 # Vision for Project
 
+> **Historical proposal.** For the implemented scripted mission, see the [system walkthrough](system.md).
+
 Astribot S1 doing humanoid factory task. Multi-step long-horizon task.
 
 Visual navigation + pick and place manipulation.

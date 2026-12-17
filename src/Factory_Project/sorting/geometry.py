@@ -37,11 +37,6 @@ def rotation_z(yaw: float) -> np.ndarray:
     return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
 
 
-def tilt_from_quat(quat: np.ndarray) -> float:
-    """Angle between the body's Z axis and world up [rad]."""
-    return float(math.acos(max(-1.0, min(1.0, rotation_from_quat(quat)[2, 2]))))
-
-
 class Pose:
     """Rigid transform with a rotation matrix and a translation."""
 

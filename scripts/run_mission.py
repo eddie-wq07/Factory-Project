@@ -15,7 +15,7 @@ import json
 import time
 from pathlib import Path
 
-import sim_bootstrap  # noqa: F401  (must come before NumPy and Isaac Sim) # hardware preflight check for Isaac Lab 
+import sim_bootstrap  # noqa: F401  (must come before NumPy and Isaac Sim)
 
 from isaaclab.app import add_launcher_args, launch_simulation
 

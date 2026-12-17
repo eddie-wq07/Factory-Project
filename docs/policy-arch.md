@@ -1,5 +1,7 @@
 # Build reliable sorting from short skills
 
+> **Historical proposal.** For the implemented scripted mission, see the [system walkthrough](system.md).
+
 **Recommendation: use a deterministic task executive, classical navigation, and imitation learning for docked manipulation.** Establish a scripted controller and a small behavior-cloning MLP baseline, then train an **ACT policy for pick/lift and place/release**. Keep PPO available for a specific skill that demonstrably needs it; consider bounded residual RL only after measuring the imitation policy's failures. The long mission belongs in explicit task state, rather than requiring one network to remember and control everything.
 
 This is a proposed architecture, not a trained or validated S1 result. Scope follows the corrected request: **one “To be sorted” rack, six items total, one from each aisle**, processed **A2 → F8 → H4 → K3 → O8 → Q4**. The older “six per aisle” wording in `vision.md` does not define this experiment. Start with one arm and a stationary base during manipulation.

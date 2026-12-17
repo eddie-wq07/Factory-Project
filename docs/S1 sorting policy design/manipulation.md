@@ -1,5 +1,7 @@
 # Manipulation policy recommendation for S1 sorting
 
+> **Historical proposal.** For the implemented scripted mission, see the [system walkthrough](../system.md).
+
 ## Which learning approach and architecture?
 
 ### Takeaway

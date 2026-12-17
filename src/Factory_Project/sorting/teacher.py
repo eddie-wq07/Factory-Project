@@ -6,8 +6,7 @@ checking the outcome of each one and retrying within a fixed budget. It reads si
 the environment's accessors, so every result it produces is a *privileged-state* baseline.
 
 Skills are generators. Each ``yield`` hands one 25-value action to the caller, which steps the
-environment and resumes the generator; a skill returns its outcome with ``return``. A learned policy
-can replace any skill by producing the same actions.
+environment and resumes the generator; a skill returns its outcome with ``return``.
 
 How the S1 handles a carton, as found in simulation:
 
@@ -145,9 +144,9 @@ class TeacherConfig:
     # -- recovery
     pick_attempts: int = 2
     place_attempts: int = 2
-    # -- demonstration variation
+    # -- docking variation
     dock_noise: float = 0.0
-    """Uniform chassis offset added to every dock pose, to diversify demonstrations."""
+    """Maximum random docking offset per axis [m]."""
     dock_yaw_noise: float = 0.0
 
 
@@ -167,7 +166,6 @@ class Step:
 @dataclass
 class MissionLog:
     events: list[tuple[float, str]] = field(default_factory=list)
-    item_results: dict[str, str] = field(default_factory=dict)
 
     def add(self, time: float, message: str, echo: bool = True) -> None:
         self.events.append((time, message))
@@ -194,8 +192,7 @@ class Teacher:
         self.head = np.zeros(2)
         self.grip = np.array([GRIPPER_CLOSED, GRIPPER_CLOSED])
         self.skill = "idle"
-        """Name of the running skill, recorded with every demonstration step."""
-        self.target = ""
+        """Current movement phase for diagnostic messages."""
         # -- the grip planned for the item in hand; see :meth:`plan_grasp`
         self.forward = 0.0
         """Grip offset ahead (+) of the carton's centre."""
@@ -588,7 +585,7 @@ class Teacher:
         normal = np.array(rack.normal, dtype=float)
         cfg = self.cfg
         for attempt in range(cfg.pick_attempts):
-            self.skill, self.target = "pick", address
+            self.skill = "pick"
             box_world = self.env.object_pose(address)
             height = float(box_world.position[2])
             front = box_world.position[:2] + normal * item.size[0] / 2
@@ -795,7 +792,7 @@ class Teacher:
         zone = self.env.manifest.destination(address)
         normal = np.array(zone.normal, dtype=float)
         cfg = self.cfg
-        self.skill, self.target = "place", address
+        self.skill = "place"
         goal = placement.pose
         # The chassis cannot pass the pallet edge, so the carton is held out beyond it.
         reach = self.place_reach(item, placement)
@@ -916,7 +913,7 @@ class Teacher:
         normal = np.array(rack.normal, dtype=float)
         cfg = self.cfg
         for attempt in range(cfg.pick_attempts):
-            self.skill, self.target = "pick", address
+            self.skill = "pick"
             box_world = self.env.object_pose(address)
             grasp_height = float(box_world.position[2]) - 0.25 * item.size[2]
             front = box_world.position[:2] + normal * item.size[0] / 2
@@ -1001,7 +998,7 @@ class Teacher:
         zone = self.env.manifest.destination(address)
         normal = np.array(zone.normal, dtype=float)
         cfg = self.cfg
-        self.skill, self.target = "place", address
+        self.skill = "place"
         goal = placement.pose
         tote = self.env.manifest.objects[placement.support]
         rim = float(self.env.object_pose(placement.support).position[2]) + tote.size[2] / 2
@@ -1040,7 +1037,7 @@ class Teacher:
         yield from self.retreat(approach_xy, dock_yaw)
         return True
 
-    # -- demonstration noise -----------------------------------------------------------------------------
+    # -- docking variation -----------------------------------------------------------------------------
 
     def _dock_noise(self) -> np.ndarray:
         if self.cfg.dock_noise <= 0:
@@ -1111,42 +1108,9 @@ class Teacher:
             if self.env.status[address] == "placed":
                 continue
             success = yield from self.sort_item(address)
-            self.log.item_results[address] = "placed" if success else "failed"
             if not success:
                 self.note(f"mission stopped at {address}: a blocked item is never skipped")
                 return False
-        self.skill, self.target = "done", ""
+        self.skill = "done"
         self.note("mission complete: all six items placed in order")
         return True
-
-
-def clamp_pregrasp(size, height: float, dock: float, shoulder_above: float = 0.25, config: TeacherConfig | None = None):
-    """Torso-and-arm posture with the hands open either side of a shelved carton, and its squeezed twin.
-
-    A simulator-free helper for skill environments that start a learner at the teacher's pre-grasp.
-
-    Args:
-        size: Carton depth, width and height [m].
-        height: Height of the carton's centre above the floor [m].
-        dock: Distance from the chassis centre to the carton's front face [m].
-        shoulder_above: Height of the shoulders above the palms [m].
-
-    Returns:
-        ``(open, closed)`` joint vectors in :data:`kinematics.IK_JOINTS` order; ``closed`` is ``None``
-        if the squeezed pose is out of reach.
-    """
-    from types import SimpleNamespace
-
-    teacher = Teacher.__new__(Teacher)
-    teacher.cfg = config or TeacherConfig()
-    teacher.ik = UpperBodyIK()
-    teacher.forward = teacher.pitch = 0.0
-    teacher.unreachable = ""
-    item = SimpleNamespace(size=tuple(size))
-    torso = teacher.shelf_posture(height, dock - 0.03, shoulder_above)
-    box = Pose.from_yaw([dock + size[0] / 2, 0.0, height - BASE_HEIGHT], math.pi)
-    opened = teacher.chain([Step(teacher.clamp_targets(box, item, teacher.cfg.clamp_open), torso)])
-    if opened is None:
-        raise ValueError("The carton is out of reach from this dock")
-    closed = teacher.solve(Step(teacher.clamp_targets(box, item, -0.03), torso), opened, continuous=True)
-    return opened, closed

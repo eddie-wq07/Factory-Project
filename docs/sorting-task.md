@@ -4,9 +4,7 @@ One Astribot S1 takes six items off the “To be sorted.” rack, in alphabetica
 (A2 → F8 → H4 → K3 → O8 → Q4), and puts each away on the stocked pallet at that address. Every item,
 every unit of pallet stock and the robot are dynamic rigid bodies; nothing is teleported or attached.
 
-No teleoperation data is used anywhere. A scripted teacher that reads simulator state does the task,
-its runs are the demonstrations for imitation learning, and a separate skill environment trains the
-two-handed grasp with PPO from reward alone.
+The scripted teacher reads robot and item poses directly from the simulator. See the [system walkthrough](system.md).
 
 ## What has been measured
 
@@ -18,14 +16,6 @@ All figures are from this machine, Isaac Sim 6.2 / Isaac Lab 3.0, run on 18 Nove
 | Scripted teacher with start and docking variation (±1 cm, ±0.02 rad, ±5 mm dock) | 5 of 15 missions complete; 55 of 90 items placed. |
 | Scripted teacher on three unseen seeds at that variation | 0 of 3 missions complete; 9 of 18 items placed. |
 | Scripted teacher with twice that variation | Roughly 2 of 14 missions complete. |
-| Behaviour cloning, offline (held-out episodes) | MLP 3 mrad and ACT-style transformer 6 mrad mean next-step joint error. |
-| Behaviour cloning, closed loop (policy commands the upper body during pick and place) | **0 of 18 items** for either model. The policies drift 0.3–0.6 rad from the teacher once in control. |
-| After one DAgger round (5 relabelled episodes) | MLP drift falls to 40–65 mrad, still 0 of 18 items. The transformer does not improve. |
-| PPO clamp-and-lift skill, 200 iterations, 256 environments on GPU | Carton lifted level at some point in 128 of 128 playback episodes; 92% of training episodes end lifted. Not yet tried inside the full mission. |
-| Unit tests | 9 pass (`tests/`). |
-
-So the end-to-end mission works with the scripted teacher in the nominal scene, the reinforcement-learned
-grasp works in its own environment, and imitation learning does not yet work in closed loop.
 
 ## Run it
 
@@ -43,17 +33,6 @@ $PY scripts/run_mission.py --items A2 F8
 $PY scripts/run_mission.py --record mission --record-every 4
 $PY scripts/run_mission.py --record mission_pov --pov --record-every 4   # plus head and wrist cameras
 $PY scripts/run_mission.py --viz kit
-
-# Imitation learning: record teacher demonstrations, train, evaluate in closed loop
-$PY scripts/record_demos.py --episodes 3 --seed 0 --out outputs/demos/run0.h5
-$PY scripts/train_bc.py --demos outputs/demos/*.h5 --kind mlp
-$PY scripts/train_bc.py --demos outputs/demos/*.h5 --kind act --horizon 20
-$PY scripts/evaluate_policy.py --policy outputs/policies/act.pt --episodes 3
-$PY scripts/evaluate_policy.py --policy outputs/policies/mlp.pt --blend 0.3 --dagger-out outputs/demos/dagger0.h5  # DAgger data
-
-# Reinforcement learning: the clamp-and-lift skill with PPO, then play the result
-$PY scripts/train_skill.py --device cuda --num-envs 256 --iterations 200
-$PY scripts/train_skill.py --device cuda --num-envs 32 --play outputs/skills/clamp_lift/model_199.pt
 ```
 
 Tests that need no simulator: `PYTHONPATH=src pytest tests`.
@@ -100,7 +79,6 @@ occupancy grid and follows them; `sorting/kinematics.py` solves differential IK 
 | Gym id | What it is |
 | --- | --- |
 | `FactoryProject-Factory-ASTRIBOTS1-Direct` | The full mission. 20 Hz control; 25 actions (chassis twist, then 22 joint targets); 78 observations (base, joints, active item and goal in the chassis frame, palms, progress). Owns order, placement planning, success and drop checks. Optional head and wrist RGB cameras. |
-| `FactoryProject-ClampLift-ASTRIBOTS1-Direct` | The clamp-and-lift skill for PPO. Many docked robots in parallel, each starting at the teacher's pre-grasp; 14 arm actions; shaped reward for reaching the sides, squeezing and lifting level. |
 
 The manager-based and multi-agent task stubs from the project template are unchanged.
 
@@ -118,9 +96,19 @@ The manager-based and multi-agent task stubs from the project template are uncha
 ## Known limits
 
 - **The teacher is not robust to variation.** A centimetre of carton offset or docking error often loses a carton. The two-palm friction clamp behaves like a hinge: the carton can turn about the line between the palms, and a jolt can swing it out of the grip. Levelling and re-gripping help; they do not make it reliable.
-- **Imitation learning fails in closed loop.** The teacher mostly replays planned joint paths, so a policy that sees joint angles learns to copy its current posture and drifts. More DAgger rounds, or action targets relative to the carton rather than absolute joint angles, are the next things to try. With a teacher this fragile, the demonstrations are also few (11 usable episodes).
-- **PPO is the more promising route for the grasp**, matching the zero-teleoperation goal: it learned a 100% lift in about half an hour. It covers one carton size on one shelf, starts from the teacher's pre-grasp, and has not been connected to the mission executive.
 - **A2's stack is two high, not three.** Lifting a 0.5 m cube to a third tier puts its centre at 1.4 m, beyond what this clamp holds; the 1.5 m stack-height rule keeps the planner away from it.
 - **Arm gains and masses are simulation assumptions**, so none of this is evidence about the real S1.
-- **No camera perception.** Cameras can be attached to the mission environment, but nothing reads them.
+- **No camera perception.** The recorder can use camera images. The controller reads simulator state directly.
 - **Mission environment is single-robot on CPU PhysX**; GPU PhysX was about 40 times slower on the full warehouse.
+
+
+## Historical experiments
+
+The retired demonstration pipeline collected 11 usable episodes. The imitation policies drifted when controlling the robot, and the isolated grasp experiment covered one carton size on one shelf. Neither controlled the full scripted mission.
+
+| Experiment | Recorded result |
+| --- | --- |
+| Behaviour cloning, offline (held-out episodes) | MLP 3 mrad and ACT-style transformer 6 mrad mean next-step joint error. |
+| Behaviour cloning, closed loop (policy commands the upper body during pick and place) | **0 of 18 items** for either model. The policies drift 0.3–0.6 rad from the teacher once in control. |
+| After one DAgger round (5 relabelled episodes) | MLP drift falls to 40–65 mrad, still 0 of 18 items. The transformer does not improve. |
+| PPO clamp-and-lift skill, 200 iterations, 256 environments on GPU | Carton lifted level at some point in 128 of 128 playback episodes; 92% of training episodes end lifted. Tested only in isolation. |

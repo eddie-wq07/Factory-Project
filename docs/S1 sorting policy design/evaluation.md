@@ -1,5 +1,7 @@
 # S1 sorting readiness and evaluation
 
+> **Historical proposal.** For the implemented scripted mission, see the [system walkthrough](../system.md).
+
 ## What must exist before policy research is meaningful?
 
 ### Takeaway

@@ -1,4 +1,4 @@
-"""Simulator-free tests of the sorting task's rules, planning and learning code."""
+"""Simulator-free tests of the sorting task's stacking rules, placement checks and navigation."""
 
 import math
 from dataclasses import replace

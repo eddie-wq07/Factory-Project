@@ -43,6 +43,6 @@ The manager-based and multi-agent tasks and original agent configurations remain
 
 ## History and possible extensions
 
-Earlier imitation learning experiments failed to place items in closed loop. A reinforcement learning grasp worked in isolation. Their code and demonstration pipeline have been retired. The [task notes](docs/sorting-task.md) and [policy design](docs/policy-arch.md) preserve those results and include historical commands.
+Earlier imitation learning experiments failed to place items in closed loop. A reinforcement learning grasp worked in isolation. Their code and demonstration pipeline have been retired. The [task notes](docs/sorting-task.md) and [policy design](docs/policy-arch.md) preserve the results and original design proposals.
 
 Future work could collect demonstrations from the script or VR teleoperation, revisit imitation learning and reinforcement learning, and use real robot logs to calibrate friction, actuator response and docking error in simulation.

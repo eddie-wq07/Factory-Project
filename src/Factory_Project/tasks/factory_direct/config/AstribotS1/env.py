@@ -59,7 +59,7 @@ class FactoryEnv(DirectRLEnv):
 
     The environment owns the task state. It tracks which item is next in alphabetical order, plans
     that item's resting pose from the live stacks with the putaway rules, and marks it placed once it
-    is released, at rest and inside tolerance. A scripted or learned controller only supplies actions.
+    is released, at rest and inside tolerance. The scripted controller supplies the actions.
     """
 
     cfg: FactoryEnvCfg

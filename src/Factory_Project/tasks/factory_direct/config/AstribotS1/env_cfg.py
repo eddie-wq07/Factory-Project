@@ -57,7 +57,7 @@ class FactorySceneCfg(InteractiveSceneCfg):
 class FactoryEnvCfg(DirectRLEnvCfg):
     """One robot sorts six items from the 'To be sorted.' rack to their addressed drop zones."""
 
-    # 120 Hz physics, 20 Hz control: the action rate proposed in docs/policy-arch.md.
+    # Six 120 Hz physics steps per 20 Hz control command.
     decimation: int = 6
     episode_length_s: float = 1800.0
     action_space: int = ACTION_DIM
@@ -120,7 +120,7 @@ class FactoryEnvCfg(DirectRLEnvCfg):
 
     # -- cameras ------------------------------------------------------------------------------------
     enable_cameras: bool = False
-    """Attach the head and wrist RGB cameras and add their images to the observations."""
+    """Enable head and wrist RGB views for recording through FactoryEnv.camera_images()."""
     camera_resolution: tuple[int, int] = (160, 120)
     """Width and height of each onboard camera image [px]."""
     viewer_cameras: dict[str, tuple[int, int]] = {}
