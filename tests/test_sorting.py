@@ -5,10 +5,7 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
-import torch
 
-from Factory_Project.learning.dataset import SKILLS, chunk_windows, condition
-from Factory_Project.learning.policies import build_policy
 from Factory_Project.sorting.geometry import Pose
 from Factory_Project.sorting.manifest import load_manifest, obstacle_rectangles
 from Factory_Project.sorting.navigation import OccupancyMap, RoutePlanner, path_length
@@ -92,19 +89,3 @@ def test_route_from_spawn_to_every_drop_zone(manifest):
         stand = np.array(zone.edge) + np.array(zone.normal) * 1.0
         route = planner.plan(rack_front, stand)
         assert np.linalg.norm(route[-1] - stand) < 0.5
-
-
-def test_chunk_windows_and_policies():
-    steps, horizon = 50, 8
-    episode = dict(
-        obs=np.random.randn(steps, 78).astype(np.float32),
-        actions=np.random.randn(steps, 25).astype(np.float32),
-        skill=np.array([SKILLS.index("pick")] * 30 + [SKILLS.index("retreat")] * 20),
-    )
-    inputs, chunks, masks = chunk_windows([episode], horizon)
-    assert inputs.shape == (30, 78 + len(SKILLS)) and chunks.shape == (30, horizon, 25)
-    assert masks[0].sum() == horizon and np.allclose(chunks[0], episode["actions"][:horizon])
-    assert np.allclose(condition(episode["obs"], episode["skill"])[0, 78:], np.eye(len(SKILLS))[1])
-    x = torch.as_tensor(inputs[:4])
-    assert build_policy("mlp", inputs.shape[1], 22, horizon)(x).shape == (4, 1, 22)
-    assert build_policy("act", inputs.shape[1], 22, horizon)(x).shape == (4, horizon, 22)

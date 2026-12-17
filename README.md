@@ -1,76 +1,48 @@
-# Factory_Project — Astribot S1 warehouse sorting
+# Astribot S1 warehouse sorting
 
-An Isaac Lab project in which one Astribot S1 mobile manipulator takes six items off a “To be sorted.” rack,
-in alphabetical order of their address, and stacks each one on its pallet in a simulated warehouse. Every item
-is a dynamic rigid body; nothing is teleported or attached.
+One mobile robot takes six items from a rack and delivers them in order **A2 → F8 → H4 → K3 → O8 → Q4**. It squeezes cartons between its palms and pinches the bottle with a gripper. Contact and friction carry the load. Nothing attaches the item to the robot.
 
-[![The S1 sorting the rack: third-person view with head and wrist cameras](recordings/sorting-mission/preview.gif)](recordings/sorting-mission/mission_pov_4x.mp4)
+[![Chase, head and wrist views](recordings/sorting-mission/preview.gif)](recordings/sorting-mission/mission_pov_4x.mp4)
 
-**Full run, 4× speed:** [four camera views](recordings/sorting-mission/mission_pov_4x.mp4) ·
-[third-person only](recordings/sorting-mission/mission_4x.mp4)
+[System walkthrough](docs/system.md) · [Full mission at 4×](recordings/sorting-mission/mission_4x.mp4) · [Baseline metrics](recordings/sorting-mission/mission_report.json)
 
-## Status
+## Run from the repository root
 
-| Part | State |
-| --- | --- |
-| Scripted teacher, standard scene | Works: 6 of 6 items placed in order, no drops |
-| Scripted teacher with varied starts | Fragile: about a third of missions complete |
-| PPO clamp-and-lift skill | Works in its own environment; not yet wired into the mission |
-| Imitation learning (MLP, ACT-style) | Trains, but places nothing in closed loop yet |
+Use Python 3.12 with Isaac Sim 6.2, Isaac Lab with PhysX, Gymnasium and PyTorch. Planning also uses NumPy, OpenCV, Pinocchio (`pin`), Pink (`pin-pink`) and DAQP. Recording uses ImageIO and imageio-ffmpeg. Set `PY` to your simulator interpreter.
 
-No teleoperation data is used. Details, measurements and known limits are in
-[docs/sorting-task.md](docs/sorting-task.md).
-
-## Quick start
-
-Run from the repository root with an Isaac Sim 6.2 / Isaac Lab 3.0 Python interpreter.
+Fetch the Git LFS assets first. The warehouse references NVIDIA’s hosted Full Warehouse scene, so the first load needs network access.
 
 ```bash
+git lfs pull
 PY=~/env_isaaclab/bin/python
-
-$PY scripts/run_mission.py                           # full mission, headless
-$PY scripts/run_mission.py --viz kit                 # watch it in the Isaac Sim window
-$PY scripts/run_mission.py --record demo --pov       # record the four-view video
-$PY scripts/train_skill.py --device cuda --num-envs 256   # train the grasp with PPO
-PYTHONPATH=src pytest tests                          # tests that need no simulator
+$PY scripts/run_mission.py --seed 0 --report outputs/mission.json
+$PY scripts/run_mission.py --viz kit
+$PY scripts/run_mission.py --record demo --pov
+PYTHONPATH=src $PY -m pytest -q
 ```
 
-A dropped item ends the mission, so the window closes when that happens.
+The first run is headless. The next two commands are alternatives for watching live or saving four views to `recordings/sorting-mission/demo.mp4`. Omit `--pov` for the chase camera alone. The scripts load local source through `sim_bootstrap.py`. The [template installation guide](docs/development.md) assumes a separate Isaac Lab checkout and its default installation omits Isaac Sim.
 
-## Repository layout
+## How a delivery works
 
-```text
-src/Factory_Project/
-  assets/      Robot, warehouse, rack and drop-zone scenes, plus the task manifest
-  sorting/     Scripted teacher: stacking rules, route planning, inverse kinematics, skills
-  learning/    Demonstration files and the imitation-learning policies
-  tasks/       Gym environments: the full mission and the PPO grasp skill
-scripts/       Everything you run: build scenes, run the mission, record, train, evaluate
-tests/         Simulator-free tests of the rules, planning and learning code
-docs/          Design notes and how-to pages
-recordings/    Screenshots and videos
-outputs/       Demonstrations, checkpoints and reports (git-ignored)
-```
+1. **Plan** — The scripted controller reads positions directly from the simulator, checks stack rules and selects a destination. A* finds a route through the occupancy map.
+2. **Move** — Inverse kinematics turns hand poses into joint targets. At 20 Hz the controller sends base velocity and joint targets to `FactoryProject-Factory-ASTRIBOTS1-Direct`. CPU PhysX advances six steps per command at 120 Hz, adjusting wheel torque and resolving contacts.
+3. **Verify** — Once the robot releases the item and it settles for half a second, the environment checks placement. A drop, timeout or unrecoverable failure ends the run. The seed-0 baseline placed all six with no drops. Small docking errors can still cause slips.
 
-| Script | What it does |
+## Where to look
+
+| Path | Purpose |
 | --- | --- |
-| `run_mission.py` | Runs the scripted teacher on the mission; can record video |
-| `record_demos.py`, `train_bc.py`, `evaluate_policy.py` | Imitation-learning pipeline |
-| `train_skill.py` | Trains or plays the PPO clamp-and-lift skill |
-| `build_factory.py`, `build_sorting_rack.py`, `build_drop_zones.py`, `build_nav_map.py` | Rebuild the scene and its navigation map |
-| `view_scene.py`, `view_factory.py`, `preview.py`, `drive_demo.py` | Look at the robot and the warehouse |
+| [scripts/](scripts/) | Launch, record, inspect and rebuild scenes |
+| [sorting/](src/Factory_Project/sorting/) | Scripted skills, routes, arm motion and stacking rules |
+| [factory_direct/](src/Factory_Project/tasks/factory_direct/config/AstribotS1/) | Robot control, physics settings and mission checks |
+| [assets/](src/Factory_Project/assets/) | Robot, warehouse, task manifest, map and validation tools |
+| [tests/](tests/) | Registration, navigation and placement checks |
 
-## Documentation
+The manager-based and multi-agent tasks and original agent configurations remain as Isaac Lab templates. The scripted mission uses no trained policy.
 
-- [The sorting task](docs/sorting-task.md) — scene, putaway rules, how the teacher works, results, limits
-- [Factory layout](docs/factory-layout.md) — the warehouse aisles and the sorting rack
-- [Policy architecture](docs/policy-arch.md) and [vision](docs/vision.md) — the original design proposal
-- [The Astribot S1 asset](docs/robot-asset.md) — loading, driving and validating the robot
-- [Authoring and viewing scenes](docs/scene-authoring.md)
-- [Installation and development](docs/development.md) — the Isaac Lab template's `uv` workflow and editor setup
+## History and possible extensions
 
-## Registered environments
+Earlier imitation learning experiments failed to place items in closed loop. A reinforcement learning grasp worked in isolation. Their code and demonstration pipeline have been retired. The [task notes](docs/sorting-task.md) and [policy design](docs/policy-arch.md) preserve those results and include historical commands.
 
-- `FactoryProject-Factory-ASTRIBOTS1-Direct` — the full sorting mission
-- `FactoryProject-ClampLift-ASTRIBOTS1-Direct` — the PPO clamp-and-lift skill
-- `FactoryProject-Factory-ASTRIBOTS1` and `FactoryProject-Factory-Marl-ASTRIBOTS1-Direct` — unfinished template scaffolding
+Future work could collect demonstrations from the script or VR teleoperation, revisit imitation learning and reinforcement learning, and use real robot logs to calibrate friction, actuator response and docking error in simulation.
